@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clasificación de Pádel Individual — Parejas Rotativas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <div class="max-w-5xl mx-auto px-4 py-6 sm:py-8 space-y-6">
+
+    <!-- Cabecera principal -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            🎾 Clasificación de Pádel
+          </h1>
+          <span class="px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            Individual · 2 vs 2
+          </span>
+          <span id="connectionBadge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+            Conectando...
+          </span>
+        </div>
+        <p class="text-sm text-slate-400 mt-1.5">
+          Mejor de 3 sets normales · Ganadores: <span class="text-emerald-400 font-semibold">+2 pts</span> · Perdedores: <span class="text-rose-400 font-semibold">-1 pt</span> (mínimo 0)
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          id="openMatchModalBtn"
+          type="button"
+          onclick="openMatchModal()"
+          class="px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-sm transition shadow-lg shadow-cyan-500/20 cursor-pointer"
+        >
+          + Añadir resultado
+        </button>
+        <button
+          id="openResetModalBtn"
+          type="button"
+          onclick="openResetModal()"
+          class="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-semibold text-sm transition cursor-pointer"
+        >
+          Borrar datos / Poner a cero
+        </button>
+      </div>
+    </header>
+
+    <!-- Notificación / Banner de estado -->
+    <div id="statusMessage" class="hidden rounded-xl px-4 py-3 text-sm font-medium border"></div>
+
+    <!-- Tabla de clasificación individual -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-white">Clasificación Individual</h2>
+        <span id="playerCount" class="text-xs font-medium text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full">0 jugadores</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead>
+            <tr class="text-xs uppercase tracking-wider text-slate-400 border-b border-slate-800">
+              <th class="py-3 px-2 sm:px-3">#</th>
+              <th class="py-3 px-2 sm:px-3">Jugador</th>
+              <th class="py-3 px-2 sm:px-3 text-center">Pts</th>
+              <th class="py-3 px-2 sm:px-3 text-center">PJ</th>
+              <th class="py-3 px-2 sm:px-3 text-center">G</th>
+              <th class="py-3 px-2 sm:px-3 text-center">P</th>
+              <th class="py-3 px-2 sm:px-3 text-center">Sets</th>
+              <th class="py-3 px-2 sm:px-3 text-center">Juegos</th>
+            </tr>
+          </thead>
+          <tbody id="standingsBody" class="divide-y divide-slate-800/80"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Alta de jugadores -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+      <h2 class="text-lg font-bold text-white mb-3">Jugadores</h2>
+      <form id="addPlayerForm" class="flex flex-col sm:flex-row gap-3">
+        <input
+          type="text"
+          id="playerName"
+          placeholder="Nombre del jugador (ej: Alejandro)"
+          maxlength="30"
+          class="flex-1 px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+        />
+        <button
+          type="submit"
+          class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-700 transition cursor-pointer"
+        >
+          Añadir jugador
+        </button>
+      </form>
+      <div id="playersChips" class="flex flex-wrap gap-2 mt-4"></div>
+    </section>
+
+    <!-- Historial de partidos -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-white">Historial de partidos</h2>
+        <span id="matchCount" class="text-xs font-medium text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full">0 partidos</span>
+      </div>
+      <div id="matchesList" class="space-y-3"></div>
+    </section>
+  </div>
+
+  <!-- MODAL: Añadir resultado de partido 2 vs 2 -->
+  <div id="matchModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-xl font-bold text-white">Añadir resultado (2 vs 2)</h3>
+        <button type="button" onclick="closeMatchModal()" class="text-slate-400 hover:text-white text-2xl leading-none px-2 cursor-pointer">&times;</button>
+      </div>
+
+      <div id="modalAlert" class="hidden mb-4 rounded-xl px-4 py-2.5 text-sm bg-rose-500/15 border border-rose-500/40 text-rose-200"></div>
+
+      <form id="addMatchForm" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5 space-y-2.5">
+            <p class="text-xs font-bold uppercase tracking-wider text-cyan-400">Pareja 1</p>
+            <select id="p1a" onchange="updatePreview()" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"></select>
+            <select id="p1b" onchange="updatePreview()" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"></select>
+          </div>
+
+          <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5 space-y-2.5">
+            <p class="text-xs font-bold uppercase tracking-wider text-emerald-400">Pareja 2</p>
+            <select id="p2a" onchange="updatePreview()" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-400"></select>
+            <select id="p2b" onchange="updatePreview()" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-400"></select>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-2.5 gap-3">
+            <span class="text-sm font-semibold text-slate-300 w-20">Set 1</span>
+            <div class="flex items-center gap-2 flex-1 justify-end">
+              <input type="number" id="s1a" min="0" placeholder="P1" oninput="updatePreview()" class="w-20 text-center px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold focus:outline-none focus:border-cyan-400" />
+              <span class="text-slate-500 font-bold">-</span>
+              <input type="number" id="s1b" min="0" placeholder="P2" oninput="updatePreview()" class="w-20 text-center px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold focus:outline-none focus:border-emerald-400" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-2.5 gap-3">
+            <span class="text-sm font-semibold text-slate-300 w-20">Set 2</span>
+            <div class="flex items-center gap-2 flex-1 justify-end">
+              <input type="number" id="s2a" min="0" placeholder="P1" oninput="updatePreview()" class="w-20 text-center px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold focus:outline-none focus:border-cyan-400" />
+              <span class="text-slate-500 font-bold">-</span>
+              <input type="number" id="s2b" min="0" placeholder="P2" oninput="updatePreview()" class="w-20 text-center px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold focus:outline-none focus:border-emerald-400" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-800/50 border border-slate-700 rounded-xl px-4 py-2.5 gap-3">
+            <div class="w-28">
+              <span class="text-sm font-semibold text-slate-300 block">Set 3</span>
+              <button type="button" onclick="clearSet3()" class="text-xs text-cyan-400 hover:underline cursor-pointer">Limpiar</button>
+            </div>
+            <div class="flex items-center gap-2 flex-1 justify-end">
+              <input type="number" id="s3a" min="0" placeholder="P1" oninput="updatePreview()" class="w-20 text-center px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold focus:outline-none focus:border-cyan-400" />
+              <span class="text-slate-500 font-bold">-</span>
+              <input type="number" id="s3b" min="0" placeholder="P2" oninput="updatePreview()" class="w-20 text-center px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-bold focus:outline-none focus:border-emerald-400" />
+            </div>
+          </div>
+        </div>
+
+        <div id="matchPreview" class="rounded-xl px-4 py-3 text-sm bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
+          Selecciona 4 jugadores distintos e introduce los sets.
+        </div>
+
+        <div class="flex gap-3 pt-2">
+          <button type="button" onclick="closeMatchModal()" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="flex-1 px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-sm cursor-pointer">
+            Guardar partido
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Contraseña para borrar todos los datos -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+      <h3 class="text-xl font-bold text-white mb-2">Borrar todos los datos</h3>
+      <p class="text-sm text-slate-400 mb-4">
+        Esta acción pondrá a cero la clasificación y eliminará todos los jugadores y partidos. Introduce la contraseña de administrador para confirmar.
+      </p>
+
+      <div id="resetModalError" class="hidden mb-3 rounded-xl px-3.5 py-2.5 text-sm bg-rose-500/15 border border-rose-500/40 text-rose-200"></div>
+
+      <form id="resetPasswordForm" class="space-y-4">
+        <input
+          type="password"
+          id="resetPasswordInput"
+          placeholder="Contraseña de administrador"
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-rose-400"
+        />
+        <div class="flex gap-3">
+          <button type="button" onclick="closeResetModal()" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="flex-1 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm cursor-pointer">
+            Confirmar borrado
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // URL base corregida (sin /rest/v1/)
+    const SUPABASE_URL = "https://irfzpzgpjveboomcidbw.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_zBPo2maaIaCGJtUCVigAGA_GE-EzrcJ";
+    const STORAGE_KEY = "padel_individual_2v2_v1";
+    const RESET_PASSWORD = "Policia4717";
+
+    let supabaseClient = null;
+    try {
+      if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      }
+    } catch (err) {
+      supabaseClient = null;
+    }
+
+    let state = { players: [], matches: [] };
+
+    function getInitialSeedData() {
+      const now = Date.now();
+      return {
+        players: [
+          { id: "pl_1", name: "Alejandro" },
+          { id: "pl_2", name: "Carlos" },
+          { id: "pl_3", name: "Dani" },
+          { id: "pl_4", name: "Javier" }
+        ],
+        matches: [
+          {
+            id: "match_demo_1",
+            pair1: ["pl_1", "pl_2"],
+            pair2: ["pl_3", "pl_4"],
+            sets: [{ a: 6, b: 4 }, { a: 3, b: 6 }, { a: 6, b: 2 }],
+            createdAt: now - 3600000
+          }
+        ]
+      };
+    }
+
+    function setConnectionBadge(mode) {
+      const badge = document.getElementById("connectionBadge");
+      if (!badge) return;
+      if (mode === "online") {
+        badge.className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30";
+        badge.textContent = "🟢 Supabase conectado";
+      } else {
+        badge.className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+        badge.textContent = "🟡 Modo local";
+      }
+    }
+
+    async function loadState() {
+      if (!supabaseClient) {
+        setConnectionBadge("local");
+        showMessage("No se pudo cargar la librería de Supabase (@supabase/supabase-js).", "warn");
+      } else {
+        try {
+          const [playersRes, matchesRes] = await Promise.all([
+            supabaseClient.from("players").select("*").order("created_at", { ascending: true }),
+            supabaseClient.from("matches").select("*").order("created_at", { ascending: true })
+          ]);
+
+          if (playersRes.error) throw playersRes.error;
+          if (matchesRes.error) throw matchesRes.error;
+
+          state = {
+            players: playersRes.data || [],
+            matches: (matchesRes.data || []).map(m => ({
+              id: m.id,
+              pair1: m.pair1,
+              pair2: m.pair2,
+              sets: m.sets,
+              createdAt: Number(m.created_at)
+            }))
+          };
+          setConnectionBadge("online");
+          saveLocalBackup();
+          renderAll();
+          return;
+        } catch (err) {
+          console.error("Error Supabase:", err);
+          setConnectionBadge("local");
+          const detail = err && err.message ? err.message : String(err);
+          showMessage(`Error Supabase: ${detail} (mostrando copia local)`, "warn");
+        }
+      }
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          state = getInitialSeedData();
+        } else {
+          const parsed = JSON.parse(raw);
+          state = {
+            players: Array.isArray(parsed.players) ? parsed.players : [],
+            matches: Array.isArray(parsed.matches) ? parsed.matches : []
+          };
+        }
+      } catch (err) {
+        state = getInitialSeedData();
+      }
+      renderAll();
+    }
+
+    function saveLocalBackup() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {}
+    }
+
+    function saveState() {
+      saveLocalBackup();
+    }
+
+    function showMessage(text, type = "info") {
+      const box = document.getElementById("statusMessage");
+      const styles = {
+        success: "bg-emerald-500/15 border-emerald-500/40 text-emerald-200",
+        warn: "bg-amber-500/15 border-amber-500/40 text-amber-200",
+        error: "bg-rose-500/15 border-rose-500/40 text-rose-200",
+        info: "bg-cyan-500/15 border-cyan-500/40 text-cyan-200"
+      };
+      box.className = `rounded-xl px-4 py-3 text-sm font-medium border ${styles[type] || styles.info}`;
+      box.textContent = text;
+      box.classList.remove("hidden");
+      clearTimeout(window._msgTimer);
+      window._msgTimer = setTimeout(() => box.classList.add("hidden"), 4500);
+    }
+
+    function showModalAlert(text) {
+      const el = document.getElementById("modalAlert");
+      el.textContent = text;
+      el.classList.remove("hidden");
+    }
+
+    function hideModalAlert() {
+      document.getElementById("modalAlert").classList.add("hidden");
+    }
+
+    function openMatchModal() {
+      if (state.players.length < 4) {
+        showMessage("Necesitas al menos 4 jugadores para registrar un partido 2 vs 2.", "warn");
+        return;
+      }
+      hideModalAlert();
+      document.getElementById("matchModal").classList.remove("hidden");
+      updatePreview();
+    }
+
+    function closeMatchModal() {
+      document.getElementById("matchModal").classList.add("hidden");
+    }
+
+    function openResetModal() {
+      document.getElementById("resetModalError").classList.add("hidden");
+      document.getElementById("resetPasswordInput").value = "";
+      document.getElementById("resetModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("resetPasswordInput").focus(), 50);
+    }
+
+    function closeResetModal() {
+      document.getElementById("resetModal").classList.add("hidden");
+    }
+
+    function clearSet3() {
+      document.getElementById("s3a").value = "";
+      document.getElementById("s3b").value = "";
+      updatePreview();
+    }
+
+    function getPlayerName(id) {
+      const p = state.players.find(x => x.id === id);
+      return p ? p.name : "Eliminado";
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function parseSetsFromInputs() {
+      const pairs = [
+        [document.getElementById("s1a").value, document.getElementById("s1b").value],
+        [document.getElementById("s2a").value, document.getElementById("s2b").value],
+        [document.getElementById("s3a").value, document.getElementById("s3b").value]
+      ];
+      const sets = [];
+      for (const [aRaw, bRaw] of pairs) {
+        if (aRaw === "" && bRaw === "") continue;
+        if (aRaw === "" || bRaw === "") {
+          return { error: "Completa ambos lados de cada set que introduzcas." };
+        }
+        const a = Number(aRaw);
+        const b = Number(bRaw);
+        if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) {
+          return { error: "Los juegos deben ser números enteros positivos." };
+        }
+        if (a === b) {
+          return { error: "Un set normal no puede acabar empatado." };
+        }
+        sets.push({ a, b });
+      }
+      return { sets };
+    }
+
+    function evaluateMatch(pair1, pair2, sets) {
+      const allIds = [...pair1, ...pair2];
+      if (allIds.some(id => !id)) {
+        return { valid: false, message: "Selecciona los 4 jugadores del partido." };
+      }
+      if (new Set(allIds).size !== 4) {
+        return { valid: false, message: "Los 4 jugadores deben ser diferentes." };
+      }
+      if (!sets || sets.length < 2) {
+        return { valid: false, message: "Introduce al menos 2 sets (al mejor de 3)." };
+      }
+      if (sets.length > 3) {
+        return { valid: false, message: "Un partido es al mejor de 3 sets." };
+      }
+
+      let sets1 = 0;
+      let sets2 = 0;
+      let games1 = 0;
+      let games2 = 0;
+
+      for (let i = 0; i < sets.length; i++) {
+        const s = sets[i];
+        if (sets1 === 2 || sets2 === 2) {
+          return { valid: false, message: `El partido ya terminó en el set ${i}; limpia el set ${i + 1}.` };
+        }
+        games1 += s.a;
+        games2 += s.b;
+        if (s.a > s.b) sets1++;
+        else sets2++;
+      }
+
+      if (sets1 < 2 && sets2 < 2) {
+        return { valid: false, message: "Aún no hay pareja ganadora (hacen falta 2 sets)." };
+      }
+
+      const pair1Won = sets1 >= 2;
+      return {
+        valid: true,
+        winnerIds: pair1Won ? pair1 : pair2,
+        loserIds: pair1Won ? pair2 : pair1,
+        sets1,
+        sets2,
+        games1,
+        games2,
+        pair1Won
+      };
+    }
+
+    function updatePreview() {
+      const banner = document.getElementById("matchPreview");
+      const pair1 = [document.getElementById("p1a").value, document.getElementById("p1b").value];
+      const pair2 = [document.getElementById("p2a").value, document.getElementById("p2b").value];
+      const parsed = parseSetsFromInputs();
+
+      if (parsed.error) {
+        banner.textContent = parsed.error;
+        return;
+      }
+
+      const res = evaluateMatch(pair1, pair2, parsed.sets);
+      if (!res.valid) {
+        banner.textContent = res.message;
+        return;
+      }
+
+      const winnersText = res.winnerIds.map(getPlayerName).join(" y ");
+      const losersText = res.loserIds.map(getPlayerName).join(" y ");
+      banner.innerHTML = `🎾 Ganan <strong>${escapeHtml(winnersText)}</strong> (${res.sets1}-${res.sets2}) · +2 pts cada uno · ${escapeHtml(losersText)} -1 pt (mín. 0)`;
+    }
+
+    function computeStandings() {
+      const stats = {};
+      for (const p of state.players) {
+        stats[p.id] = {
+          id: p.id,
+          name: p.name,
+          points: 0,
+          played: 0,
+          wins: 0,
+          losses: 0,
+          setsWon: 0,
+          setsLost: 0,
+          gamesWon: 0,
+          gamesLost: 0
+        };
+      }
+
+      const chronological = [...state.matches].sort((a, b) => a.createdAt - b.createdAt);
+      const matchMeta = {};
+
+      for (const m of chronological) {
+        const res = evaluateMatch(m.pair1, m.pair2, m.sets);
+        if (!res.valid) continue;
+
+        for (const wid of res.winnerIds) {
+          const st = stats[wid];
+          if (!st) continue;
+          st.played += 1;
+          st.wins += 1;
+          st.setsWon += res.pair1Won ? res.sets1 : res.sets2;
+          st.setsLost += res.pair1Won ? res.sets2 : res.sets1;
+          st.gamesWon += res.pair1Won ? res.games1 : res.games2;
+          st.gamesLost += res.pair1Won ? res.games2 : res.games1;
+          st.points += 2;
+        }
+
+        for (const lid of res.loserIds) {
+          const st = stats[lid];
+          if (!st) continue;
+          st.played += 1;
+          st.losses += 1;
+          st.setsWon += res.pair1Won ? res.sets2 : res.sets1;
+          st.setsLost += res.pair1Won ? res.sets1 : res.sets2;
+          st.gamesWon += res.pair1Won ? res.games2 : res.games1;
+          st.gamesLost += res.pair1Won ? res.games1 : res.games2;
+          st.points = Math.max(0, st.points - 1);
+        }
+
+        matchMeta[m.id] = res;
+      }
+
+      const ranking = Object.values(stats).sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        const setDiffA = a.setsWon - a.setsLost;
+        const setDiffB = b.setsWon - b.setsLost;
+        if (setDiffB !== setDiffA) return setDiffB - setDiffA;
+        const gameDiffA = a.gamesWon - a.gamesLost;
+        const gameDiffB = b.gamesWon - b.gamesLost;
+        if (gameDiffB !== gameDiffA) return gameDiffB - gameDiffA;
+        return a.name.localeCompare(b.name, "es");
+      });
+
+      return { ranking, matchMeta };
+    }
+
+    function renderAll() {
+      const { ranking, matchMeta } = computeStandings();
+
+      document.getElementById("playerCount").textContent =
+        `${state.players.length} ${state.players.length === 1 ? "jugador" : "jugadores"}`;
+      document.getElementById("matchCount").textContent =
+        `${state.matches.length} ${state.matches.length === 1 ? "partido" : "partidos"}`;
+
+      const chipsEl = document.getElementById("playersChips");
+      if (state.players.length === 0) {
+        chipsEl.innerHTML = `<span class="text-sm text-slate-500">Aún no hay jugadores registrados.</span>`;
+      } else {
+        chipsEl.innerHTML = state.players.map(p => `
+          <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-sm text-slate-200">
+            <span>${escapeHtml(p.name)}</span>
+            <button type="button" onclick="removePlayer('${p.id}')" title="Eliminar jugador" class="text-slate-400 hover:text-rose-400 font-bold leading-none cursor-pointer">&times;</button>
+          </span>
+        `).join("");
+      }
+
+      const ids = ["p1a", "p1b", "p2a", "p2b"];
+      const optionsHtml = state.players.length
+        ? state.players.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("")
+        : `<option value="">Sin jugadores</option>`;
+
+      ids.forEach((elId, idx) => {
+        const el = document.getElementById(elId);
+        const prev = el.value;
+        el.innerHTML = optionsHtml;
+        if (state.players.some(p => p.id === prev)) {
+          el.value = prev;
+        } else if (state.players[idx]) {
+          el.value = state.players[idx].id;
+        }
+      });
+
+      const tbody = document.getElementById("standingsBody");
+      if (ranking.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-500">Añade jugadores para empezar la clasificación.</td></tr>`;
+      } else {
+        tbody.innerHTML = ranking.map((row, idx) => {
+          const pos = idx + 1;
+          const posColor =
+            pos === 1 ? "text-amber-400 font-extrabold" :
+            pos === 2 ? "text-slate-200 font-bold" :
+            pos === 3 ? "text-orange-400 font-bold" : "text-slate-400";
+          return `
+            <tr class="hover:bg-slate-800/40 transition">
+              <td class="py-3 px-2 sm:px-3 ${posColor}">${pos}</td>
+              <td class="py-3 px-2 sm:px-3 font-semibold text-white">${escapeHtml(row.name)}</td>
+              <td class="py-3 px-2 sm:px-3 text-center">
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 font-extrabold">${row.points}</span>
+              </td>
+              <td class="py-3 px-2 sm:px-3 text-center text-slate-300">${row.played}</td>
+              <td class="py-3 px-2 sm:px-3 text-center text-emerald-400 font-medium">${row.wins}</td>
+              <td class="py-3 px-2 sm:px-3 text-center text-rose-400 font-medium">${row.losses}</td>
+              <td class="py-3 px-2 sm:px-3 text-center text-slate-300">${row.setsWon}-${row.setsLost}</td>
+              <td class="py-3 px-2 sm:px-3 text-center text-slate-300">${row.gamesWon}-${row.gamesLost}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      const matchesEl = document.getElementById("matchesList");
+      const sortedMatches = [...state.matches].sort((a, b) => b.createdAt - a.createdAt);
+      if (sortedMatches.length === 0) {
+        matchesEl.innerHTML = `<p class="text-sm text-slate-500 py-2">Todavía no se ha jugado ningún partido.</p>`;
+      } else {
+        matchesEl.innerHTML = sortedMatches.map(m => {
+          const meta = matchMeta[m.id];
+          const p1Names = m.pair1.map(getPlayerName).join(" y ");
+          const p2Names = m.pair2.map(getPlayerName).join(" y ");
+          const setsText = m.sets.map(s => `${s.a}-${s.b}`).join(" · ");
+          const dateText = new Date(m.createdAt).toLocaleDateString("es-ES", {
+            day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"
+          });
+          return `
+            <div class="bg-slate-800/50 border border-slate-700/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <div class="text-sm sm:text-base font-semibold">
+                  <span class="${meta && meta.pair1Won ? "text-emerald-400" : "text-slate-200"}">${escapeHtml(p1Names)}</span>
+                  <span class="text-slate-500 mx-1.5">vs</span>
+                  <span class="${meta && !meta.pair1Won ? "text-emerald-400" : "text-slate-200"}">${escapeHtml(p2Names)}</span>
+                </div>
+                <div class="text-xs text-slate-400 mt-1">
+                  Sets: <strong class="text-slate-200">${setsText}</strong> · ${dateText}
+                </div>
+              </div>
+              <button
+                type="button"
+                onclick="deleteMatch('${m.id}')"
+                class="self-start sm:self-center px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer"
+              >
+                Borrar
+              </button>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    document.getElementById("addPlayerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("playerName");
+      const name = input.value.trim();
+
+      if (!name) {
+        showMessage("Escribe un nombre para el jugador.", "warn");
+        return;
+      }
+
+      const duplicate = state.players.some(p => p.name.toLowerCase() === name.toLowerCase());
+      if (duplicate) {
+        showMessage("Ya existe un jugador registrado con ese nombre.", "warn");
+        return;
+      }
+
+      const newPlayer = {
+        id: "pl_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        name
+      };
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from("players").insert(newPlayer);
+        if (error) {
+          showMessage("No se pudo guardar el jugador en Supabase: " + error.message, "error");
+          return;
+        }
+      }
+
+      state.players.push(newPlayer);
+      input.value = "";
+      saveState();
+      renderAll();
+      showMessage(`Jugador "${name}" añadido a la clasificación.`, "success");
+    });
+
+    async function removePlayer(id) {
+      const hasMatches = state.matches.some(
+        m => (m.pair1 && m.pair1.includes(id)) || (m.pair2 && m.pair2.includes(id))
+      );
+      if (hasMatches) {
+        showMessage("No se puede eliminar un jugador que ya tiene partidos jugados.", "warn");
+        return;
+      }
+      const playerName = getPlayerName(id);
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from("players").delete().eq("id", id);
+        if (error) {
+          showMessage("No se pudo eliminar el jugador en Supabase: " + error.message, "error");
+          return;
+        }
+      }
+
+      state.players = state.players.filter(p => p.id !== id);
+      saveState();
+      renderAll();
+      showMessage(`Jugador "${playerName}" eliminado.`, "info");
+    }
+
+    document.getElementById("addMatchForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideModalAlert();
+
+      const pair1 = [document.getElementById("p1a").value, document.getElementById("p1b").value];
+      const pair2 = [document.getElementById("p2a").value, document.getElementById("p2b").value];
+
+      const parsed = parseSetsFromInputs();
+      if (parsed.error) {
+        showModalAlert(parsed.error);
+        return;
+      }
+
+      const evalRes = evaluateMatch(pair1, pair2, parsed.sets);
+      if (!evalRes.valid) {
+        showModalAlert(evalRes.message);
+        return;
+      }
+
+      const createdAt = Date.now();
+      const newMatch = {
+        id: "match_" + createdAt + "_" + Math.random().toString(36).slice(2, 6),
+        pair1,
+        pair2,
+        sets: parsed.sets,
+        createdAt
+      };
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from("matches").insert({
+          id: newMatch.id,
+          pair1: newMatch.pair1,
+          pair2: newMatch.pair2,
+          sets: newMatch.sets,
+          created_at: newMatch.createdAt
+        });
+        if (error) {
+          showModalAlert("Error al guardar el partido en Supabase: " + error.message);
+          return;
+        }
+      }
+
+      state.matches.push(newMatch);
+
+      ["s1a", "s1b", "s2a", "s2b", "s3a", "s3b"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+
+      saveState();
+      renderAll();
+      closeMatchModal();
+      showMessage(
+        `Partido guardado (${evalRes.sets1}-${evalRes.sets2} sets). Ganadores: ${evalRes.winnerIds.map(getPlayerName).join(" y ")}.`,
+        "success"
+      );
+    });
+
+    async function deleteMatch(id) {
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from("matches").delete().eq("id", id);
+        if (error) {
+          showMessage("No se pudo borrar el partido en Supabase: " + error.message, "error");
+          return;
+        }
+      }
+
+      state.matches = state.matches.filter(m => m.id !== id);
+      saveState();
+      renderAll();
+      showMessage("Partido eliminado y clasificación recalculada.", "info");
+    }
+
+    document.getElementById("resetPasswordForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("resetPasswordInput");
+      const errorEl = document.getElementById("resetModalError");
+      const entered = input.value;
+
+      if (entered !== RESET_PASSWORD) {
+        errorEl.textContent = "Contraseña incorrecta. Solo el administrador puede borrar los datos.";
+        errorEl.classList.remove("hidden");
+        input.value = "";
+        input.focus();
+        return;
+      }
+
+      if (supabaseClient) {
+        const delMatches = await supabaseClient.from("matches").delete().neq("id", "");
+        const delPlayers = await supabaseClient.from("players").delete().neq("id", "");
+        if (delMatches.error || delPlayers.error) {
+          errorEl.textContent = "Error al vaciar las tablas en Supabase: " + (delMatches.error?.message || delPlayers.error?.message);
+          errorEl.classList.remove("hidden");
+          return;
+        }
+      }
+
+      closeResetModal();
+      state = { players: [], matches: [] };
+      saveState();
+      renderAll();
+      showMessage("Todos los datos se han borrado y la clasificación está a cero.", "success");
+    });
+
+    function setupRealtime() {
+      if (!supabaseClient) return;
+      try {
+        if (typeof WebSocket === "undefined") return;
+        supabaseClient
+          .channel("padel-realtime")
+          .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => loadState())
+          .on("postgres_changes", { event: "*", schema: "public", table: "matches" }, () => loadState())
+          .subscribe();
+      } catch (err) {
+        console.warn("Realtime no disponible en este entorno:", err);
+      }
+    }
+
+    loadState();
+    setupRealtime();
+  </script>
+</body>
+</html>
